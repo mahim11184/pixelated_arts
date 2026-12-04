@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixelated Lighthouse Scenery</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030712;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .pixel-font {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      /* Crucial for crisp pixel art scaling */
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Custom retro range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(15, 23, 42, 0.85);
+      height: 6px;
+      border-radius: 2px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      background: #fbbf24;
+      border: 2px solid #020617;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      background: #fbbf24;
+      border: 2px solid #020617;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body class="relative select-none">
+
+  <!-- Main Pixel Art Canvas -->
+  <canvas id="auroraCanvas"></canvas>
+
+  <!-- Floating HUD Overlay -->
+  <div id="hud" class="fixed inset-0 pointer-events-none flex flex-col justify-between p-4 sm:p-6 z-10 transition-opacity duration-300">
+    <!-- Top Bar -->
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="pointer-events-auto bg-slate-950/75 backdrop-blur-md border border-sky-400/25 rounded-lg px-4 py-3 shadow-2xl">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-block w-2.5 h-2.5 bg-amber-300 animate-pulse shadow-[0_0_8px_#fbbf24]"></span>
+          <h1 class="pixel-font text-xs sm:text-sm text-amber-200 tracking-wider">NIGHT LIGHTHOUSE</h1>
+        </div>
+        <p class="text-[11px] sm:text-xs text-slate-300/80 mt-1.5">Click or drag anywhere to aim the light beam</p>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button id="btnShootingStar" title="Trigger Shooting Star" class="bg-slate-950/75 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-sky-400/30 text-sky-200 text-xs font-medium px-3 py-2.5 rounded-lg transition cursor-pointer shadow-lg flex items-center gap-1.5">
+          <span>✦</span>
+          <span class="hidden sm:inline">Shooting Star</span>
+        </button>
+        <button id="btnRegenerate" title="Generate New Coastline" class="bg-slate-950/75 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-sky-400/30 text-sky-200 text-xs font-medium px-3 py-2.5 rounded-lg transition cursor-pointer shadow-lg flex items-center gap-1.5">
+          <span>↻</span>
+          <span class="hidden sm:inline">New Coast</span>
+        </button>
+        <button id="btnToggleHud" title="Hide Controls" class="bg-slate-950/75 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-slate-600/40 text-slate-300 text-xs font-medium px-3 py-2.5 rounded-lg transition cursor-pointer shadow-lg">
+          Hide UI
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Controls Bar -->
+    <div id="controlsPanel" class="pointer-events-auto self-center w-full max-w-2xl bg-slate-950/80 backdrop-blur-md border border-sky-400/25 rounded-xl p-3.5 sm:p-4 shadow-2xl">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+        <!-- Pixel Size -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1.5">
+            <span class="font-medium text-sky-200">Pixel Size</span>
+            <span id="valPixel" class="font-mono text-amber-300">3px</span>
+          </div>
+          <input id="ctrlPixel" type="range" min="2" max="8" step="1" value="3" class="w-full" />
+        </div>
+
+        <!-- Beacon Rotation Speed -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1.5">
+            <span class="font-medium text-sky-200">Beacon Speed</span>
+            <span id="valSpeed" class="font-mono text-amber-300">1.0x</span>
+          </div>
+          <input id="ctrlSpeed" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+        </div>
+
+        <!-- Beam Brightness -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1.5">
+            <span class="font-medium text-sky-200">Beam Intensity</span>
+            <span id="valIntensity" class="font-mono text-amber-300">100%</span>
+          </div>
+          <input id="ctrlIntensity" type="range" min="0.4" max="1.5" step="0.05" value="1.0" class="w-full" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Show-UI Pill (Visible only when HUD is hidden) -->
+  <button id="btnShowHud" class="hidden fixed top-4 right-4 z-20 bg-slate-950/80 hover:bg-slate-900 border border-sky-400/30 text-sky-200 text-xs px-3 py-2 rounded-lg shadow-lg cursor-pointer backdrop-blur-md">
+    Show UI
+  </button>
+
+  <script>
+    /**
+     * Pixelated Coastal Lighthouse Night Scenery
+     * Renders on a low-resolution offscreen buffer and scales cleanly with crisp edges.
+     */
+    const canvas = document.getElementById('auroraCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Offscreen low-res pixel buffer
+    const buffer = document.createElement('canvas');
+    const bCtx = buffer.getContext('2d', { alpha: false });
+
+    // Configuration state
+    const config = {
+      pixelSize: 3,
+      speed: 1.0,
+      intensity: 1.0
+    };
+
+    let width = 0;
+    let height = 0;
+    let horizonY = 0;
+    let time = 0;
+    let beaconAngle = 0;
+    let lastTimestamp = 0;
+
+    // Interactive beam aiming override
+    let manualAimAngle = null;
+    let manualAimHold = 0;
+
+    // Scene elements
+    let stars = [];
+    let shootingStars = [];
+    let backMountains = [];
+    let midMountains = [];
+    let pineTrees = [];
+    let moon = null;
+    let lighthouse = null;
+    let cliffProfile = [];
+
+    // 4x4 Bayer Dithering Matrix for authentic retro pixel art shading
+    const bayer4x4 = [
+      [ 0,  8,  2, 10],
+      [12,  4, 14,  6],
+      [ 3, 11,  1,  9],
+      [15,  7, 13,  5]
+    ];
+
+    /**
+     * Deterministic pseudo-random noise helper for terrain generation
+     */
+    function hash(n) {
+      return Math.abs(Math.sin(n * 127.1 + 311.7) * 43758.5453123) % 1;
+    }
+
+    function noise1D(x, seed = 0) {
+      const i = Math.floor(x);
+      const f = x - i;
+      const u = f * f * (3.0 - 2.0 * f);
+      return hash(i + seed) * (1 - u) + hash(i + 1 + seed) * u;
+    }
+
+    function fbm1D(x, seed = 0) {
+      let val = 0;
+      let amp = 0.5;
+      let freq = 1;
+      for (let i = 0; i < 4; i++) {
+        val += amp * noise1D(x * freq, seed + i * 57);
+        freq *= 2.02;
+        amp *= 0.5;
+      }
+      return val;
+    }
+
+    /**
+     * Resize buffer and regenerate procedural world
+     */
+    function resize() {
+      width = Math.ceil(window.innerWidth / config.pixelSize);
+      height = Math.ceil(window.innerHeight / config.pixelSize);
+
+      buffer.width = width;
+      buffer.height = height;
+
+      // Water reflection line sits at ~72% down the screen
+      horizonY = Math.floor(height * 0.72);
+
+      generateWorld();
+    }
+
+    /**
+     * Generates stars, layered mountain ranges, pine silhouettes, and a cozy glowing cabin
+     */
+    function generateWorld() {
+      const seed = Math.random() * 1000;
+
+      // 1. Generate twinkling stars
+      stars = [];
+      const starCount = Math.floor((width * horizonY) / 140);
+      for (let i = 0; i < starCount; i++) {
+        const tier = Math.random();
+        stars.push({
+          x: Math.floor(Math.random() * width),
+          y: Math.floor(Math.random() * (horizonY - 8)),
+          phase: Math.random() * Math.PI * 2,
+          twinkleSpeed: 1.5 + Math.random() * 3.5,
+          brightness: 0.4 + Math.random() * 0.6,
+          isCross: tier > 0.92,
+          tint: Math.random() > 0.4 ? [190, 245, 255] : [180, 255, 220]
+        });
+      }
+
+      // 2. Generate jagged distant & mid-ground mountains
+      backMountains = new Array(width);
+      midMountains = new Array(width);
+      const maxBackH = Math.floor(horizonY * 0.34);
+      const maxMidH = Math.floor(horizonY * 0.22);
+
+      for (let x = 0; x < width; x++) {
+        // Distant sharper peaks
+        const n1 = fbm1D(x * 0.025, seed);
+        const ridge1 = 1 - Math.abs(n1 * 2 - 1);
+        backMountains[x] = Math.floor(horizonY - (ridge1 * ridge1 * maxBackH + 6));
+
+        // Closer rolling peaks
+        const n2 = fbm1D(x * 0.045, seed + 123);
+        midMountains[x] = Math.floor(horizonY - (n2 * maxMidH + 3));
+      }
+
+      // 3. Generate pixel pine tree silhouettes along the shoreline
+      pineTrees = [];
+      let x = 2;
+      while (x < width - 2) {
+        const treeHeight = Math.floor(5 + Math.random() * 11);
+        const tiers = Math.max(2, Math.floor(treeHeight / 3));
+        pineTrees.push({
+          x,
+          height: treeHeight,
+          tiers,
+          swayOffset: Math.random() * Math.PI * 2
+        });
+        x += Math.floor(2 + Math.random() * 3.5);
+      }
+
+      // 4. Place a luminous crescent moon in the upper sky
+      moon = {
+        x: Math.floor(width * (0.16 + Math.random() * 0.25)),
+        y: Math.floor(horizonY * (0.16 + Math.random() * 0.14)),
+        radius: Math.max(5, Math.floor(Math.min(width, horizonY) * 0.055))
+      };
+
+      // 5. Place the Coastal Lighthouse (Light Tower) on a rocky headland on the right side
+      const lhX = Math.floor(width * (0.72 + Math.random() * 0.1));
+      const cliffTopY = horizonY - Math.max(8, Math.floor(horizonY * 0.1));
+      const towerHeight = Math.max(26, Math.floor(horizonY * 0.34));
+      const baseHalfW = Math.max(4, Math.floor(towerHeight * 0.16));
+      const topHalfW = Math.max(2, Math.floor(baseHalfW * 0.58));
+
+      lighthouse = {
+        x: lhX,
+        cliffTopY,
+        towerHeight,
+        baseHalfW,
+        topHalfW,
+        lampY: cliffTopY - towerHeight - 3
+      };
+
+      // Build jagged rocky headland silhouette supporting the lighthouse
+      cliffProfile = new Array(width).fill(horizonY);
+      const cliffSpan = Math.max(24, Math.floor(width * 0.24));
+      for (let cx = Math.max(0, lhX - cliffSpan); cx < width; cx++) {
+        const distFromTower = cx - lhX;
+        let cliffHeight = 0;
+        if (distFromTower < 0) {
+          const t = Math.max(0, 1 + distFromTower / cliffSpan);
+          cliffHeight = Math.pow(t, 1.5) * (horizonY - cliffTopY);
+        } else {
+          cliffHeight = (horizonY - cliffTopY) * (0.95 + 0.1 * Math.sin(cx * 0.25));
+        }
+        const crag = (noise1D(cx * 0.22, seed + 44) - 0.5) * 4;
+        cliffProfile[cx] = Math.min(horizonY, Math.floor(horizonY - Math.max(0, cliffHeight + crag)));
+      }
+    }
+
+    /**
+     * Evaluates the sweeping lighthouse beacon beam illumination at sky pixel (x, y)
+     */
+    function sampleLighthouseBeam(x, y, angle) {
+      if (!lighthouse) return 0;
+
+      const dx = x - lighthouse.x;
+      const dy = y - lighthouse.lampY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < 2) return 1.0;
+
+      // Primary beam direction (sweeps across the sky and water)
+      const dirX = Math.cos(angle);
+      const dirY = Math.sin(angle) * 0.42; // Slightly flattened sweep perspective
+      const dirLen = Math.hypot(dirX, dirY);
+      const ndx = dirX / dirLen;
+      const ndy = dirY / dirLen;
+
+      // Project pixel onto beam axis
+      const along = dx * ndx + dy * ndy;
+      const perp = Math.abs(dx * -ndy + dy * ndx);
+
+      // Forward cone + subtle back-scatter cone from the rotating Fresnel lens
+      let beamVal = 0;
+      const maxRange = width * 0.95;
+
+      if (along > 0 && along < maxRange) {
+        const coneHalfWidth = 1.6 + along * 0.145;
+        if (perp < coneHalfWidth) {
+          const radialFade = Math.pow(1 - perp / coneHalfWidth, 1.45);
+          const distFade = Math.pow(1 - along / maxRange, 1.15);
+          beamVal = radialFade * distFade * 0.95;
+        }
+      } else if (along < 0 && -along < maxRange * 0.45) {
+        // Softer opposite lens beam
+        const backAlong = -along;
+        const coneHalfWidth = 1.4 + backAlong * 0.14;
+        if (perp < coneHalfWidth) {
+          const radialFade = Math.pow(1 - perp / coneHalfWidth, 1.6);
+          const distFade = Math.pow(1 - backAlong / (maxRange * 0.45), 1.4);
+          beamVal = radialFade * distFade * 0.38;
+        }
+      }
+
+      // Warm lantern omnidirectional aura close to the lamp room
+      if (dist < 18) {
+        const halo = Math.pow(1 - dist / 18, 2) * 0.65;
+        beamVal = Math.max(beamVal, halo);
+      }
+
+      return Math.min(1.2, beamVal * config.intensity);
+    }
+
+    /**
+     * Spawns a pixel shooting star streaking across the upper night sky
+     */
+    function spawnShootingStar() {
+      shootingStars.push({
+        x: Math.floor(Math.random() * width * 0.7),
+        y: Math.floor(Math.random() * horizonY * 0.35),
+        vx: 55 + Math.random() * 45,
+        vy: 18 + Math.random() * 18,
+        length: Math.floor(8 + Math.random() * 8),
+        life: 1.0,
+        decay: 0.75 + Math.random() * 0.35
+      });
+    }
+
+    /**
+     * Draws a glowing pixel crescent moon with a soft atmospheric halo
+     */
+    function drawMoon(ctx, m) {
+      const r = m.radius;
+      const haloR = r + 5;
+
+      for (let dy = -haloR; dy <= haloR; dy++) {
+        for (let dx = -haloR; dx <= haloR; dx++) {
+          const dist = Math.hypot(dx, dy);
+          if (dist <= haloR && dist > r) {
+            const haloAlpha = (1 - (dist - r) / 5) * 0.14;
+            ctx.fillStyle = `rgba(186, 230, 253, ${haloAlpha.toFixed(2)})`;
+            ctx.fillRect(m.x + dx, m.y + dy, 1, 1);
+          } else if (dist <= r) {
+            // Carve out inner shadow circle to form a crescent
+            const shadowDist = Math.hypot(dx - r * 0.42, dy + r * 0.18);
+            if (shadowDist > r * 0.85) {
+              ctx.fillStyle = dist > r - 1.1 ? '#bae6fd' : '#f8fafc';
+              ctx.fillRect(m.x + dx, m.y + dy, 1, 1);
+            }
+          }
+        }
+      }
+    }
+
+    /**
+     * Draws a tiered pixel pine tree silhouette gently swaying in the coastal breeze
+     */
+    function drawPineTree(ctx, tree, baseY, color, t) {
+      ctx.fillStyle = color;
+      const sway = Math.round(Math.sin(t * 1.4 + tree.swayOffset) * 0.6);
+
+      // Trunk
+      ctx.fillRect(tree.x, baseY - 2, 1, 2);
+
+      // Layered pine boughs
+      for (let tier = 0; tier < tree.tiers; tier++) {
+        const tierBottomY = baseY - 2 - tier * 2;
+        const halfWidth = Math.max(1, tree.tiers - tier);
+        const shiftX = tier >= tree.tiers - 1 ? sway : 0;
+
+        ctx.fillRect(tree.x - halfWidth + shiftX, tierBottomY, halfWidth * 2 + 1, 1);
+        if (halfWidth > 1) {
+          ctx.fillRect(tree.x - halfWidth + 1 + shiftX, tierBottomY - 1, (halfWidth - 1) * 2 + 1, 1);
+        }
+      }
+      // Crown tip
+      ctx.fillRect(tree.x + sway, baseY - tree.height, 1, 1);
+    }
+
+    /**
+     * Draws the rocky headland and classic red-and-white striped pixel lighthouse
+     */
+    function drawLighthouse(ctx, lh, t, beamIntensity) {
+      // 1. Draw rocky coastal cliff
+      for (let x = 0; x < width; x++) {
+        const topY = cliffProfile[x];
+        if (topY < horizonY) {
+          ctx.fillStyle = '#070d19';
+          ctx.fillRect(x, topY, 1, horizonY - topY);
+
+          // Subtle moonlit/beacon rim highlight along cliff edge
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(x, topY, 1, 1);
+        }
+      }
+
+      // 2. Small keeper's cottage beside the tower
+      const cottageX = lh.x + lh.baseHalfW + 2;
+      const cottageY = lh.cliffTopY - 5;
+      if (cottageX + 9 < width) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(cottageX, cottageY, 9, 5);
+        // Pitched roof
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(cottageX - 1, cottageY - 1, 11, 1);
+        ctx.fillRect(cottageX + 1, cottageY - 2, 7, 1);
+        // Cozy warm window
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cottageX + 3, cottageY + 2, 2, 2);
+      }
+
+      // 3. Tapered red-and-white lighthouse tower body
+      const stripes = 5;
+      for (let row = 0; row < lh.towerHeight; row++) {
+        const progress = row / lh.towerHeight; // 0 at bottom, 1 at top
+        const y = lh.cliffTopY - row;
+        const halfW = Math.round(lh.baseHalfW * (1 - progress) + lh.topHalfW * progress);
+        const stripeIdx = Math.floor(progress * stripes);
+        const isRed = stripeIdx % 2 === 1;
+
+        for (let dx = -halfW; dx <= halfW; dx++) {
+          // 3D cylindrical shading: left edge lit by moon/lamp, right edge in shadow
+          const shadeProgress = (dx + halfW) / Math.max(1, halfW * 2);
+          if (isRed) {
+            ctx.fillStyle = shadeProgress < 0.35 ? '#ef4444' : (shadeProgress < 0.72 ? '#b91c1c' : '#7f1d1d');
+          } else {
+            ctx.fillStyle = shadeProgress < 0.35 ? '#f8fafc' : (shadeProgress < 0.72 ? '#cbd5e1' : '#64748b');
+          }
+          ctx.fillRect(lh.x + dx, y, 1, 1);
+        }
+      }
+
+      // Tiny dark vertical tower windows
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(lh.x, lh.cliffTopY - Math.floor(lh.towerHeight * 0.35), 1, 2);
+      ctx.fillRect(lh.x, lh.cliffTopY - Math.floor(lh.towerHeight * 0.7), 1, 2);
+
+      // 4. Observation gallery deck & railing
+      const deckY = lh.cliffTopY - lh.towerHeight;
+      const deckHalfW = lh.topHalfW + 2;
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(lh.x - deckHalfW, deckY, deckHalfW * 2 + 1, 1);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(lh.x - deckHalfW, deckY - 1, 1, 1);
+      ctx.fillRect(lh.x + deckHalfW, deckY - 1, 1, 1);
+
+      // 5. Glass lantern room & glowing rotating lamp
+      const lampHalfW = Math.max(2, lh.topHalfW);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(lh.x - lampHalfW + 1, deckY - 4, (lampHalfW - 1) * 2 + 1, 3);
+
+      // Blazing white-gold lamp core
+      const pulse = 0.85 + 0.15 * Math.sin(t * 6);
+      ctx.fillStyle = pulse > 0.9 ? '#ffffff' : '#fef9c3';
+      ctx.fillRect(lh.x - 1, deckY - 3, 3, 2);
+
+      // 6. Dome cupola roof & lightning spire
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(lh.x - lampHalfW, deckY - 5, lampHalfW * 2 + 1, 1);
+      ctx.fillRect(lh.x - lampHalfW + 1, deckY - 6, (lampHalfW - 1) * 2 + 1, 1);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(lh.x, deckY - 8, 1, 2);
+    }
+
+    /**
+     * Main frame render loop
+     */
+    function render(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      time += dt;
+
+      // Update beacon sweep angle (smoothly return from manual pointer aim when released)
+      if (manualAimHold > 0 && manualAimAngle !== null) {
+        manualAimHold -= dt;
+        // Shortest angular interpolation toward pointer target
+        let diff = manualAimAngle - beaconAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        beaconAngle += diff * Math.min(1, dt * 10);
+      } else {
+        beaconAngle += dt * config.speed * 1.15;
+      }
+
+      // Occasionally trigger natural shooting stars
+      if (Math.random() < dt * 0.22) {
+        spawnShootingStar();
+      }
+
+      // 1. Render Crisp Starry Night Sky & Dithered Lighthouse Light Beam
+      const skyImage = bCtx.createImageData(width, horizonY);
+      const data = skyImage.data;
+
+      for (let y = 0; y < horizonY; y++) {
+        const ny = y / horizonY; // 0 at zenith, 1 at horizon
+        // Deep crisp midnight blue sky gradient
+        const baseR = 4 + ny * 9;
+        const baseG = 9 + ny * 18;
+        const baseB = 26 + ny * 34;
+
+        for (let x = 0; x < width; x++) {
+          const idx = (y * width + x) * 4;
+          let r = baseR;
+          let g = baseG;
+          let b = baseB;
+
+          const beam = sampleLighthouseBeam(x, y, beaconAngle);
+          if (beam > 0.01) {
+            // Ordered Bayer dithering for retro pixel-art light cone falloff
+            const threshold = (bayer4x4[y & 3][x & 3] / 16) - 0.5;
+            const ditheredBeam = Math.max(0, Math.min(1, beam + threshold * 0.12));
+
+            // Warm golden-ivory lighthouse beam blending into the night sky
+            r = Math.min(255, r + ditheredBeam * 245);
+            g = Math.min(255, g + ditheredBeam * 225);
+            b = Math.min(255, b + ditheredBeam * 145);
+          }
+
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = 255;
+        }
+      }
+      bCtx.putImageData(skyImage, 0, 0);
+
+      // 2. Render Twinkling Stars
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        const twinkle = 0.5 + 0.5 * Math.sin(time * s.twinkleSpeed + s.phase);
+        const alpha = s.brightness * (0.35 + 0.65 * twinkle);
+
+        bCtx.fillStyle = `rgba(${s.tint[0]}, ${s.tint[1]}, ${s.tint[2]}, ${alpha.toFixed(2)})`;
+        bCtx.fillRect(s.x, s.y, 1, 1);
+
+        // Sparkling 4-point star
+        if (s.isCross && twinkle > 0.82) {
+          bCtx.fillStyle = `rgba(${s.tint[0]}, ${s.tint[1]}, ${s.tint[2]}, ${(alpha * 0.45).toFixed(2)})`;
+          bCtx.fillRect(s.x - 1, s.y, 3, 1);
+          bCtx.fillRect(s.x, s.y - 1, 1, 3);
+        }
+      }
+
+      // 2.5 Render Glowing Crescent Moon
+      if (moon) {
+        drawMoon(bCtx, moon);
+      }
+
+      // 3. Render Shooting Stars
+      for (let i = shootingStars.length - 1; i >= 0; i--) {
+        const st = shootingStars[i];
+        st.x += st.vx * dt;
+        st.y += st.vy * dt;
+        st.life -= st.decay * dt;
+
+        if (st.life <= 0 || st.y >= horizonY || st.x >= width) {
+          shootingStars.splice(i, 1);
+          continue;
+        }
+
+        const norm = Math.hypot(st.vx, st.vy);
+        const dx = st.vx / norm;
+        const dy = st.vy / norm;
+
+        for (let step = 0; step < st.length; step++) {
+          const px = Math.round(st.x - dx * step);
+          const py = Math.round(st.y - dy * step);
+          if (py >= 0 && py < horizonY && px >= 0 && px < width) {
+            const tailAlpha = (1 - step / st.length) * st.life;
+            bCtx.fillStyle = step === 0
+              ? `rgba(255, 251, 235, ${tailAlpha.toFixed(2)})`
+              : `rgba(186, 230, 253, ${(tailAlpha * 0.8).toFixed(2)})`;
+            bCtx.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+
+      // 4. Render Distant & Midground Mountain Ranges
+      // Distant range (deep blue-slate silhouette)
+      bCtx.fillStyle = '#071426';
+      for (let x = 0; x < width; x++) {
+        const topY = backMountains[x];
+        bCtx.fillRect(x, topY, 1, horizonY - topY);
+
+        // Subtle moonlight/beacon rim highlight on mountain ridges
+        if (x > 0 && backMountains[x] < backMountains[x - 1]) {
+          bCtx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+          bCtx.fillRect(x, topY, 1, 1);
+          bCtx.fillStyle = '#071426';
+        }
+      }
+
+      // Midground range (darker pine-blue silhouette)
+      bCtx.fillStyle = '#040c18';
+      for (let x = 0; x < width; x++) {
+        const topY = midMountains[x];
+        bCtx.fillRect(x, topY, 1, horizonY - topY);
+      }
+
+      // 5. Render Continuous Pine Tree Forest along the Shoreline (excluding rocky lighthouse headland)
+      for (let i = 0; i < pineTrees.length; i++) {
+        const tree = pineTrees[i];
+        if (!lighthouse || tree.x < lighthouse.x - Math.floor(width * 0.16)) {
+          drawPineTree(bCtx, tree, horizonY, '#02060d', time);
+        }
+      }
+
+      // 5.5 Render Rocky Headland & Lighthouse Tower
+      if (lighthouse) {
+        drawLighthouse(bCtx, lighthouse, time, config.intensity);
+      }
+
+      // 6. Render Shimmering Night Ocean Reflection (below horizonY)
+      const waterHeight = height - horizonY;
+      if (waterHeight > 0) {
+        const skySnap = bCtx.getImageData(0, 0, width, horizonY);
+        const waterImg = bCtx.createImageData(width, waterHeight);
+        const sData = skySnap.data;
+        const wData = waterImg.data;
+
+        for (let wy = 0; wy < waterHeight; wy++) {
+          const depthRatio = wy / waterHeight; // 0 at shore, 1 at bottom of screen
+          // Mirror sky coordinate vertically with gentle vertical compression
+          const mirrorY = Math.max(0, Math.min(horizonY - 1, Math.floor(horizonY - 1 - wy * 1.15)));
+
+          // Horizontal water ripple wave
+          const waveOffset = Math.sin(wy * 0.45 - time * 2.4) * (1.2 + depthRatio * 3.5)
+                           + Math.cos(wy * 0.9 + time * 1.6) * 0.8;
+
+          // Subtle scanline shimmer between water ripples
+          const rippleShade = 0.72 + 0.18 * Math.sin(wy * 0.85 - time * 3.0);
+
+          for (let wx = 0; wx < width; wx++) {
+            const srcX = Math.max(0, Math.min(width - 1, Math.round(wx + waveOffset + Math.sin(wx * 0.15 + time * 1.5) * 0.6)));
+            const sIdx = (mirrorY * width + srcX) * 4;
+            const wIdx = (wy * width + wx) * 4;
+
+            // Preserve golden beacon & silver moon reflections in deep midnight water
+            wData[wIdx]     = Math.min(255, sData[sIdx] * rippleShade * 0.88);
+            wData[wIdx + 1] = Math.min(255, sData[sIdx + 1] * rippleShade * 0.92 + 4);
+            wData[wIdx + 2] = Math.min(255, sData[sIdx + 2] * rippleShade * 0.98 + 10);
+            wData[wIdx + 3] = 255;
+          }
+        }
+        bCtx.putImageData(waterImg, 0, horizonY);
+
+        // Crisp dark shoreline divider
+        bCtx.fillStyle = '#010409';
+        bCtx.fillRect(0, horizonY, width, 1);
+
+        // Soft silver-blue moonlight shimmer trail across the water
+        if (moon) {
+          for (let ry = 3; ry < waterHeight - 2; ry += 2) {
+            const spread = Math.max(1, Math.round((1 - ry / waterHeight) * (moon.radius * 0.9)));
+            const wobble = Math.round(Math.sin(ry * 0.55 - time * 2.6) * 2);
+            const alpha = (1 - ry / waterHeight) * 0.35;
+            bCtx.fillStyle = `rgba(224, 242, 254, ${alpha.toFixed(2)})`;
+            bCtx.fillRect(moon.x - Math.floor(spread / 2) + wobble, horizonY + ry, spread, 1);
+          }
+        }
+      }
+
+      // 7. Blit low-res pixel buffer onto full-screen canvas with nearest-neighbor scaling
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(buffer, 0, 0, canvas.width, canvas.height);
+
+      requestAnimationFrame(render);
+    }
+
+    /**
+     * Sync full-viewport display canvas dimensions
+     */
+    function handleWindowResize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      resize();
+    }
+
+    // Interactive pointer aiming for the lighthouse beam
+    function aimBeaconAtPointer(clientX, clientY) {
+      if (!lighthouse) return;
+      const px = clientX / config.pixelSize;
+      const py = clientY / config.pixelSize;
+      const dx = px - lighthouse.x;
+      const dy = (py - lighthouse.lampY) / 0.42;
+      manualAimAngle = Math.atan2(dy, dx);
+      manualAimHold = 1.6;
+    }
+
+    let isPointerDown = false;
+    canvas.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      aimBeaconAtPointer(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (isPointerDown) {
+        aimBeaconAtPointer(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      isPointerDown = false;
+    });
+
+    // UI Control Bindings
+    const ctrlPixel = document.getElementById('ctrlPixel');
+    const ctrlSpeed = document.getElementById('ctrlSpeed');
+    const ctrlIntensity = document.getElementById('ctrlIntensity');
+    const valPixel = document.getElementById('valPixel');
+    const valSpeed = document.getElementById('valSpeed');
+    const valIntensity = document.getElementById('valIntensity');
+
+    ctrlPixel.addEventListener('input', (e) => {
+      config.pixelSize = parseInt(e.target.value, 10);
+      valPixel.textContent = `${config.pixelSize}px`;
+      resize();
+    });
+
+    ctrlSpeed.addEventListener('input', (e) => {
+      config.speed = parseFloat(e.target.value);
+      valSpeed.textContent = `${config.speed.toFixed(1)}x`;
+    });
+
+    ctrlIntensity.addEventListener('input', (e) => {
+      config.intensity = parseFloat(e.target.value);
+      valIntensity.textContent = `${Math.round(config.intensity * 100)}%`;
+    });
+
+    document.getElementById('btnShootingStar').addEventListener('click', () => {
+      spawnShootingStar();
+    });
+
+    document.getElementById('btnRegenerate').addEventListener('click', () => {
+      generateWorld();
+    });
+
+    const hud = document.getElementById('hud');
+    const btnShowHud = document.getElementById('btnShowHud');
+
+    document.getElementById('btnToggleHud').addEventListener('click', () => {
+      hud.classList.add('opacity-0', 'pointer-events-none');
+      btnShowHud.classList.remove('hidden');
+    });
+
+    btnShowHud.addEventListener('click', () => {
+      hud.classList.remove('opacity-0', 'pointer-events-none');
+      btnShowHud.classList.add('hidden');
+    });
+
+    window.addEventListener('resize', handleWindowResize);
+
+    // Initialize on load
+    window.onload = function () {
+      handleWindowResize();
+      setTimeout(() => spawnShootingStar(), 800);
+      requestAnimationFrame(render);
+    };
+  </script>
+</body>
+</html>

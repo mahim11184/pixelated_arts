@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixelated Aurora Scenery</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030712;
+      font-family: 'Inter', sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      /* Crucial for crisp pixel art scaling */
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .pixel-font {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    /* Custom subtle glassmorphism panel for controls */
+    .hud-panel {
+      background: rgba(6, 15, 29, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Custom range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(15, 23, 42, 0.8);
+      height: 6px;
+      border-radius: 3px;
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      background: #34d399;
+      cursor: pointer;
+      border-radius: 2px;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      background: #34d399;
+      cursor: pointer;
+      border-radius: 2px;
+      border: none;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+    }
+  </style>
+</head>
+<body class="relative select-none text-emerald-50">
+
+  <!-- Main Pixel Art Canvas -->
+  <canvas id="auroraCanvas"></canvas>
+
+  <!-- Minimal Top Header Overlay -->
+  <div id="topOverlay" class="fixed top-4 left-4 right-4 flex justify-between items-start pointer-events-none transition-opacity duration-300">
+    <div class="hud-panel px-4 py-3 rounded-lg pointer-events-auto">
+      <h1 class="pixel-font text-xs sm:text-sm text-emerald-300 tracking-wider drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+        BOREALIS.PIX
+      </h1>
+      <p class="text-[11px] text-cyan-200/75 mt-1">
+        Click or drag sky to ripple &bull; Shooting stars active
+      </p>
+    </div>
+
+    <button id="toggleHudBtn" class="hud-panel px-3 py-2.5 rounded-lg text-xs font-medium text-emerald-300 hover:bg-emerald-950/60 hover:border-emerald-400/50 transition pointer-events-auto flex items-center gap-2">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+      </svg>
+      <span id="toggleHudText">Controls</span>
+    </button>
+  </div>
+
+  <!-- Collapsible Bottom Control Deck -->
+  <div id="controlDeck" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-80 hud-panel p-4 rounded-xl transition-all duration-300 transform translate-y-0 opacity-100">
+    <div class="space-y-3.5 text-xs">
+      <!-- Pixel Scale -->
+      <div>
+        <div class="flex justify-between mb-1">
+          <span class="text-cyan-200 font-medium">Pixel Size</span>
+          <span id="pixelSizeVal" class="text-emerald-300 font-mono">4px</span>
+        </div>
+        <input id="pixelSizeSlider" type="range" min="2" max="8" step="1" value="4" class="w-full">
+      </div>
+
+      <!-- Wave Speed -->
+      <div>
+        <div class="flex justify-between mb-1">
+          <span class="text-cyan-200 font-medium">Solar Wind Speed</span>
+          <span id="speedVal" class="text-emerald-300 font-mono">1.0x</span>
+        </div>
+        <input id="speedSlider" type="range" min="0.2" max="3.0" step="0.1" value="1.0" class="w-full">
+      </div>
+
+      <!-- Aurora Intensity -->
+      <div>
+        <div class="flex justify-between mb-1">
+          <span class="text-cyan-200 font-medium">Aurora Intensity</span>
+          <span id="intensityVal" class="text-emerald-300 font-mono">85%</span>
+        </div>
+        <input id="intensitySlider" type="range" min="0.3" max="1.5" step="0.05" value="0.85" class="w-full">
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="pt-1 flex gap-2">
+        <button id="spawnStarBtn" class="flex-1 bg-cyan-950/80 hover:bg-cyan-900/90 border border-cyan-500/40 text-cyan-200 py-2 px-3 rounded-lg font-medium transition text-center">
+          &#10024; Shooting Star
+        </button>
+        <button id="regenerateBtn" class="flex-1 bg-emerald-950/80 hover:bg-emerald-900/90 border border-emerald-500/40 text-emerald-200 py-2 px-3 rounded-lg font-medium transition text-center">
+          &#127794; New Terrain
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Pixelated Blue & Green Aurora Borealis Scenery
+     * Renders on a low-resolution offscreen buffer and scales cleanly with crisp edges.
+     */
+    const canvas = document.getElementById('auroraCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Offscreen low-res pixel buffer
+    const buffer = document.createElement('canvas');
+    const bCtx = buffer.getContext('2d', { alpha: false });
+
+    // Configuration state
+    const config = {
+      pixelSize: 4,
+      speed: 1.0,
+      intensity: 0.85,
+      dither: true
+    };
+
+    let width = 0;
+    let height = 0;
+    let horizonY = 0;
+    let time = 0;
+    let lastTimestamp = 0;
+
+    // Scene elements
+    let stars = [];
+    let shootingStars = [];
+    let backMountains = [];
+    let midMountains = [];
+    let pineTrees = [];
+    let moon = null;
+    let interactiveRipples = [];
+
+    // 4x4 Bayer Dithering Matrix for authentic retro pixel art shading
+    const bayer4x4 = [
+      [ 0,  8,  2, 10],
+      [12,  4, 14,  6],
+      [ 3, 11,  1,  9],
+      [15,  7, 13,  5]
+    ];
+
+    /**
+     * Deterministic pseudo-random noise helper for terrain generation
+     */
+    function hash(n) {
+      return Math.abs(Math.sin(n * 127.1 + 311.7) * 43758.5453123) % 1;
+    }
+
+    function noise1D(x, seed = 0) {
+      const i = Math.floor(x);
+      const f = x - i;
+      const u = f * f * (3.0 - 2.0 * f);
+      return hash(i + seed) * (1 - u) + hash(i + 1 + seed) * u;
+    }
+
+    function fbm1D(x, seed = 0) {
+      let val = 0;
+      let amp = 0.5;
+      let freq = 1;
+      for (let i = 0; i < 4; i++) {
+        val += amp * noise1D(x * freq, seed + i * 57);
+        freq *= 2.02;
+        amp *= 0.5;
+      }
+      return val;
+    }
+
+    /**
+     * Resize buffer and regenerate procedural world
+     */
+    function resize() {
+      width = Math.ceil(window.innerWidth / config.pixelSize);
+      height = Math.ceil(window.innerHeight / config.pixelSize);
+
+      buffer.width = width;
+      buffer.height = height;
+
+      // Water reflection line sits at ~72% down the screen
+      horizonY = Math.floor(height * 0.72);
+
+      generateWorld();
+    }
+
+    /**
+     * Generates stars, layered mountain ranges, pine silhouettes, and a cozy glowing cabin
+     */
+    function generateWorld() {
+      const seed = Math.random() * 1000;
+
+      // 1. Generate twinkling stars
+      stars = [];
+      const starCount = Math.floor((width * horizonY) / 140);
+      for (let i = 0; i < starCount; i++) {
+        const tier = Math.random();
+        stars.push({
+          x: Math.floor(Math.random() * width),
+          y: Math.floor(Math.random() * (horizonY - 8)),
+          phase: Math.random() * Math.PI * 2,
+          twinkleSpeed: 1.5 + Math.random() * 3.5,
+          brightness: 0.4 + Math.random() * 0.6,
+          isCross: tier > 0.92,
+          tint: Math.random() > 0.4 ? [190, 245, 255] : [180, 255, 220]
+        });
+      }
+
+      // 2. Generate jagged distant & mid-ground mountains
+      backMountains = new Array(width);
+      midMountains = new Array(width);
+      const maxBackH = Math.floor(horizonY * 0.34);
+      const maxMidH = Math.floor(horizonY * 0.22);
+
+      for (let x = 0; x < width; x++) {
+        // Distant sharper peaks
+        const n1 = fbm1D(x * 0.025, seed);
+        const ridge1 = 1 - Math.abs(n1 * 2 - 1);
+        backMountains[x] = Math.floor(horizonY - (ridge1 * ridge1 * maxBackH + 6));
+
+        // Closer rolling peaks
+        const n2 = fbm1D(x * 0.045, seed + 123);
+        midMountains[x] = Math.floor(horizonY - (n2 * maxMidH + 3));
+      }
+
+      // 3. Generate pixel pine tree silhouettes along the shoreline
+      pineTrees = [];
+      let x = 2;
+      while (x < width - 2) {
+        const treeHeight = Math.floor(5 + Math.random() * 11);
+        const tiers = Math.max(2, Math.floor(treeHeight / 3));
+        pineTrees.push({
+          x,
+          height: treeHeight,
+          tiers,
+          swayOffset: Math.random() * Math.PI * 2
+        });
+        x += Math.floor(2 + Math.random() * 3.5);
+      }
+
+      // 4. Place a luminous crescent moon in the upper sky
+      moon = {
+        x: Math.floor(width * (0.16 + Math.random() * 0.68)),
+        y: Math.floor(horizonY * (0.16 + Math.random() * 0.14)),
+        radius: Math.max(5, Math.floor(Math.min(width, horizonY) * 0.055))
+      };
+    }
+
+    /**
+     * Spawn a shooting star across the upper sky
+     */
+    function spawnShootingStar(customX, customY) {
+      const startX = customX !== undefined ? customX : Math.floor(Math.random() * width * 0.85);
+      const startY = customY !== undefined ? customY : Math.floor(Math.random() * horizonY * 0.35);
+      const angle = (Math.PI / 6) + (Math.random() * 0.25);
+      const speed = 95 + Math.random() * 65;
+
+      shootingStars.push({
+        x: startX,
+        y: startY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1.0,
+        decay: 1.1 + Math.random() * 0.6,
+        length: 10 + Math.floor(Math.random() * 10)
+      });
+    }
+
+    /**
+     * Draws a crisp pixel-art crescent moon with subtle craters and atmospheric halo
+     */
+    function drawMoon(ctx, moonObj) {
+      const { x: mx, y: my, radius: r } = moonObj;
+
+      // Soft atmospheric moonlight halo
+      for (let dy = -r - 4; dy <= r + 4; dy++) {
+        for (let dx = -r - 4; dx <= r + 4; dx++) {
+          const dist = Math.hypot(dx, dy);
+          if (dist > r && dist <= r + 4) {
+            const alpha = (1 - (dist - r) / 4) * 0.14;
+            ctx.fillStyle = `rgba(186, 230, 253, ${alpha.toFixed(2)})`;
+            ctx.fillRect(mx + dx, my + dy, 1, 1);
+          }
+        }
+      }
+
+      // Crescent moon body (carved out by an offset shadow circle)
+      const shadowOffsetX = Math.round(r * 0.48);
+      const shadowOffsetY = -Math.round(r * 0.22);
+      const shadowRadius = r * 0.88;
+
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const distMain = Math.hypot(dx, dy);
+          const distShadow = Math.hypot(dx - shadowOffsetX, dy - shadowOffsetY);
+
+          if (distMain <= r && distShadow > shadowRadius) {
+            // Subtle pixel crater shading near inner terminator
+            const nearShadow = distShadow - shadowRadius < 1.3;
+            ctx.fillStyle = nearShadow ? '#bae6fd' : '#f0f9ff';
+            ctx.fillRect(mx + dx, my + dy, 1, 1);
+          }
+        }
+      }
+    }
+
+    /**
+     * Draws a pixelated swaying pine tree silhouette anchored at groundY
+     */
+    function drawPineTree(ctx, tree, groundY, color, t) {
+      const sway = Math.round(Math.sin(t * 1.4 + tree.swayOffset) * 0.6);
+      ctx.fillStyle = color;
+
+      // Trunk
+      ctx.fillRect(tree.x, groundY - 2, 1, 2);
+
+      // Layered triangular pine boughs
+      const foliageHeight = tree.height - 1;
+      for (let tier = 0; tier < tree.tiers; tier++) {
+        const tierTop = groundY - tree.height + Math.floor((tier / tree.tiers) * (foliageHeight * 0.6));
+        const tierBottom = groundY - 2 - Math.floor(((tree.tiers - 1 - tier) / tree.tiers) * (foliageHeight * 0.45));
+        const span = Math.max(1, tierBottom - tierTop);
+
+        for (let y = tierTop; y <= tierBottom; y++) {
+          const progress = (y - tierTop) / span;
+          const halfWidth = Math.floor(progress * (1.6 + tier * 0.85));
+          const tipOffset = (y === tierTop && tier === 0) ? sway : Math.round(sway * (1 - (y - (groundY - tree.height)) / tree.height));
+          ctx.fillRect(tree.x - halfWidth + tipOffset, y, halfWidth * 2 + 1, 1);
+        }
+      }
+    }
+
+    /**
+     * Evaluates the blue-and-green aurora borealis curtain intensity and color at pixel (x, y)
+     */
+    function sampleAurora(x, y, t) {
+      const ny = y / horizonY;
+
+      // Aurora fades out near the very top zenith and right behind the horizon
+      if (ny > 0.92 || ny < 0.04) return null;
+
+      // Interactive ripple distortion from pointer clicks/drags
+      let rippleWarp = 0;
+      let rippleBoost = 0;
+      for (let i = 0; i < interactiveRipples.length; i++) {
+        const rip = interactiveRipples[i];
+        const dx = x - rip.x;
+        const dy = y - rip.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 40) {
+          const falloff = (1 - dist / 40) * rip.strength;
+          rippleWarp += Math.sin(dist * 0.45 - t * 8) * falloff * 12;
+          rippleBoost += falloff * 0.45;
+        }
+      }
+
+      const wx = x + rippleWarp;
+
+      // Broad sweeping aurora curtain arc across the sky
+      const arch = Math.sin((wx / width) * Math.PI) * 0.14;
+      const drift1 = Math.sin(wx * 0.022 + t * 0.65) * 0.07
+                   + Math.sin(wx * 0.048 - t * 0.95) * 0.035;
+      const base1 = 0.64 - arch + drift1;
+
+      // Secondary softer background aurora veil higher up
+      const drift2 = Math.sin(wx * 0.018 - t * 0.5 + 1.2) * 0.06
+                   + Math.cos(wx * 0.042 + t * 0.8) * 0.03;
+      const base2 = 0.48 - arch * 0.8 + drift2;
+
+      // Vertical aurora rays (steep upward-drifting light pillars)
+      const rayPhase = wx * 0.34 + Math.sin(wx * 0.055 + t * 0.7) * 3.2;
+      const rays1 = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(rayPhase - t * 1.6), 1.8);
+      const rays2 = 0.50 + 0.50 * Math.pow(0.5 + 0.5 * Math.cos(wx * 0.28 + t * 1.2), 1.6);
+
+      // Curtain 1: bright lower emerald-green base rising into cyan-blue pillars
+      let c1 = 0;
+      let h1 = 0;
+      if (ny <= base1 + 0.025) {
+        const distUp = base1 - ny;
+        if (distUp < 0) {
+          c1 = Math.max(0, 1 + distUp / 0.025) * rays1;
+          h1 = 0;
+        } else {
+          const heightSpan = 0.38 + 0.07 * Math.sin(wx * 0.03 + t * 0.8);
+          h1 = Math.min(1, distUp / heightSpan);
+          c1 = Math.pow(1 - h1, 1.35) * rays1;
+        }
+      }
+
+      // Curtain 2: softer upper teal & sapphire curtain
+      let c2 = 0;
+      let h2 = 0;
+      if (ny <= base2 + 0.025) {
+        const distUp = base2 - ny;
+        if (distUp < 0) {
+          c2 = Math.max(0, 1 + distUp / 0.025) * rays2 * 0.65;
+          h2 = 0;
+        } else {
+          const heightSpan = 0.34;
+          h2 = Math.min(1, distUp / heightSpan);
+          c2 = Math.pow(1 - h2, 1.5) * rays2 * 0.65;
+        }
+      }
+
+      const total = Math.min(1.25, (c1 + c2 * 0.8 + rippleBoost * (c1 + c2)) * config.intensity);
+      if (total <= 0.03) return null;
+
+      // Altitude color transition: vivid emerald green at lower edge -> turquoise -> deep sapphire blue at top
+      const weightSum = c1 + c2 + 0.0001;
+      const altitude = Math.min(1, ((h1 * c1 + h2 * c2) / weightSum) * 1.15);
+
+      let r, g, b;
+      if (altitude < 0.42) {
+        const k = altitude / 0.42;
+        r = 16 + k * 8;
+        g = 250 - k * 32;
+        b = 132 + k * 108;
+      } else {
+        const k = (altitude - 0.42) / 0.58;
+        r = 24 + k * 14;
+        g = 218 - k * 142;
+        b = 240 - k * 18;
+      }
+
+      return {
+        r,
+        g,
+        b,
+        alpha: Math.min(0.95, total)
+      };
+    }
+
+    /**
+     * Main frame render loop
+     */
+    function render(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      time += dt * config.speed;
+
+      // Occasionally trigger natural shooting stars
+      if (Math.random() < dt * 0.22) {
+        spawnShootingStar();
+      }
+
+      // Decay interactive ripples
+      for (let i = interactiveRipples.length - 1; i >= 0; i--) {
+        interactiveRipples[i].strength -= dt * 0.9;
+        if (interactiveRipples[i].strength <= 0) {
+          interactiveRipples.splice(i, 1);
+        }
+      }
+
+      // 1. Render Night Sky & Dithered Aurora directly via ImageData for ultra-smooth 60fps pixel manipulation
+      const skyImage = bCtx.createImageData(width, horizonY);
+      const data = skyImage.data;
+
+      for (let y = 0; y < horizonY; y++) {
+        const ny = y / horizonY; // 0 at zenith, 1 at horizon
+        // Deep arctic night gradient: midnight indigo at zenith -> deep teal-blue near horizon
+        const baseR = 3 + ny * 6;
+        const baseG = 8 + ny * 22;
+        const baseB = 22 + ny * 34;
+
+        for (let x = 0; x < width; x++) {
+          const idx = (y * width + x) * 4;
+          let r = baseR;
+          let g = baseG;
+          let b = baseB;
+
+          const aurora = sampleAurora(x, y, time);
+          if (aurora) {
+            // Ordered Bayer dithering for authentic pixel-art color banding
+            const threshold = (bayer4x4[y & 3][x & 3] / 16) - 0.5;
+            const ditheredAlpha = Math.max(0, Math.min(1, aurora.alpha + threshold * 0.14));
+
+            // Additive-screen style blend for luminous aurora glow
+            r = Math.min(255, r + aurora.r * ditheredAlpha * 0.85);
+            g = Math.min(255, g + aurora.g * ditheredAlpha * 0.95);
+            b = Math.min(255, b + aurora.b * ditheredAlpha * 0.95);
+          }
+
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = 255;
+        }
+      }
+      bCtx.putImageData(skyImage, 0, 0);
+
+      // 2. Render Twinkling Stars
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        const twinkle = 0.5 + 0.5 * Math.sin(time * s.twinkleSpeed + s.phase);
+        const alpha = s.brightness * (0.35 + 0.65 * twinkle);
+
+        bCtx.fillStyle = `rgba(${s.tint[0]}, ${s.tint[1]}, ${s.tint[2]}, ${alpha.toFixed(2)})`;
+        bCtx.fillRect(s.x, s.y, 1, 1);
+
+        // Sparkling 4-point star
+        if (s.isCross && twinkle > 0.82) {
+          bCtx.fillStyle = `rgba(${s.tint[0]}, ${s.tint[1]}, ${s.tint[2]}, ${(alpha * 0.45).toFixed(2)})`;
+          bCtx.fillRect(s.x - 1, s.y, 3, 1);
+          bCtx.fillRect(s.x, s.y - 1, 1, 3);
+        }
+      }
+
+      // 2.5 Render Glowing Crescent Moon
+      if (moon) {
+        drawMoon(bCtx, moon);
+      }
+
+      // 3. Render Shooting Stars
+      for (let i = shootingStars.length - 1; i >= 0; i--) {
+        const st = shootingStars[i];
+        st.x += st.vx * dt;
+        st.y += st.vy * dt;
+        st.life -= st.decay * dt;
+
+        if (st.life <= 0 || st.y >= horizonY || st.x >= width) {
+          shootingStars.splice(i, 1);
+          continue;
+        }
+
+        const norm = Math.hypot(st.vx, st.vy);
+        const dx = st.vx / norm;
+        const dy = st.vy / norm;
+
+        for (let step = 0; step < st.length; step++) {
+          const px = Math.round(st.x - dx * step);
+          const py = Math.round(st.y - dy * step);
+          if (py >= 0 && py < horizonY && px >= 0 && px < width) {
+            const tailAlpha = (1 - step / st.length) * st.life;
+            bCtx.fillStyle = step === 0
+              ? `rgba(240, 255, 250, ${tailAlpha.toFixed(2)})`
+              : `rgba(94, 234, 212, ${(tailAlpha * 0.8).toFixed(2)})`;
+            bCtx.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+
+      // 4. Render Distant & Midground Mountain Ranges
+      // Distant range (deep blue-slate silhouette)
+      bCtx.fillStyle = '#071426';
+      for (let x = 0; x < width; x++) {
+        const topY = backMountains[x];
+        bCtx.fillRect(x, topY, 1, horizonY - topY);
+
+        // Subtle cyan-green rim highlight from the aurora on mountain ridges
+        if (x > 0 && backMountains[x] < backMountains[x - 1]) {
+          bCtx.fillStyle = 'rgba(45, 212, 191, 0.22)';
+          bCtx.fillRect(x, topY, 1, 1);
+          bCtx.fillStyle = '#071426';
+        }
+      }
+
+      // Midground range (darker pine-blue silhouette)
+      bCtx.fillStyle = '#040c18';
+      for (let x = 0; x < width; x++) {
+        const topY = midMountains[x];
+        bCtx.fillRect(x, topY, 1, horizonY - topY);
+      }
+
+      // 5. Render Continuous Pine Tree Forest along the Shoreline
+      for (let i = 0; i < pineTrees.length; i++) {
+        drawPineTree(bCtx, pineTrees[i], horizonY, '#02060d', time);
+      }
+
+      // 6. Render Shimmering Arctic Lake Reflection (below horizonY)
+      const waterHeight = height - horizonY;
+      if (waterHeight > 0) {
+        const skySnap = bCtx.getImageData(0, 0, width, horizonY);
+        const waterImg = bCtx.createImageData(width, waterHeight);
+        const sData = skySnap.data;
+        const wData = waterImg.data;
+
+        for (let wy = 0; wy < waterHeight; wy++) {
+          const depthRatio = wy / waterHeight; // 0 at shore, 1 at bottom of screen
+          // Mirror sky coordinate vertically with gentle vertical compression
+          const mirrorY = Math.max(0, Math.min(horizonY - 1, Math.floor(horizonY - 1 - wy * 1.15)));
+
+          // Horizontal water ripple wave
+          const waveOffset = Math.sin(wy * 0.45 - time * 3.2) * (1.2 + depthRatio * 3.5)
+                           + Math.cos(wy * 0.9 + time * 2.1) * 0.8;
+
+          // Subtle scanline shimmer between water ripples
+          const rippleShade = 0.72 + 0.18 * Math.sin(wy * 0.85 - time * 4.0);
+
+          for (let wx = 0; wx < width; wx++) {
+            const srcX = Math.max(0, Math.min(width - 1, Math.round(wx + waveOffset + Math.sin(wx * 0.15 + time * 2) * 0.6)));
+            const sIdx = (mirrorY * width + srcX) * 4;
+            const wIdx = (wy * width + wx) * 4;
+
+            // Tint water slightly deeper blue-teal while preserving aurora glow
+            wData[wIdx]     = Math.min(255, sData[sIdx] * rippleShade * 0.85);
+            wData[wIdx + 1] = Math.min(255, sData[sIdx + 1] * rippleShade * 0.92 + 4);
+            wData[wIdx + 2] = Math.min(255, sData[sIdx + 2] * rippleShade * 0.98 + 10);
+            wData[wIdx + 3] = 255;
+          }
+        }
+        bCtx.putImageData(waterImg, 0, horizonY);
+
+        // Crisp dark shoreline divider
+        bCtx.fillStyle = '#010409';
+        bCtx.fillRect(0, horizonY, width, 1);
+
+        // Soft silver-blue moonlight shimmer trail across the water
+        if (moon) {
+          for (let ry = 3; ry < waterHeight - 2; ry += 2) {
+            const spread = Math.max(1, Math.round((1 - ry / waterHeight) * (moon.radius * 0.9)));
+            const wobble = Math.round(Math.sin(ry * 0.55 - time * 3.6) * 2);
+            const alpha = (1 - ry / waterHeight) * 0.35;
+            bCtx.fillStyle = `rgba(224, 242, 254, ${alpha.toFixed(2)})`;
+            bCtx.fillRect(moon.x - Math.floor(spread / 2) + wobble, horizonY + ry, spread, 1);
+          }
+        }
+      }
+
+      // 7. Blit low-res pixel buffer onto full-screen canvas with nearest-neighbor scaling
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(buffer, 0, 0, canvas.width, canvas.height);
+
+      requestAnimationFrame(render);
+    }
+
+    /**
+     * Sync full-viewport display canvas dimensions
+     */
+    function handleWindowResize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      resize();
+    }
+
+    // Interactive pointer ripple in the sky
+    function addPointerRipple(clientX, clientY) {
+      const px = Math.floor(clientX / config.pixelSize);
+      const py = Math.floor(clientY / config.pixelSize);
+      if (py < horizonY) {
+        interactiveRipples.push({ x: px, y: py, strength: 1.0 });
+        if (interactiveRipples.length > 8) {
+          interactiveRipples.shift();
+        }
+      }
+    }
+
+    let isPointerDown = false;
+    canvas.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      addPointerRipple(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (isPointerDown) {
+        addPointerRipple(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      isPointerDown = false;
+    });
+
+    // HUD Controls Wiring
+    const toggleHudBtn = document.getElementById('toggleHudBtn');
+    const controlDeck = document.getElementById('controlDeck');
+    let hudVisible = true;
+
+    toggleHudBtn.addEventListener('click', () => {
+      hudVisible = !hudVisible;
+      if (hudVisible) {
+        controlDeck.classList.remove('translate-y-8', 'opacity-0', 'pointer-events-none');
+      } else {
+        controlDeck.classList.add('translate-y-8', 'opacity-0', 'pointer-events-none');
+      }
+    });
+
+    const pixelSizeSlider = document.getElementById('pixelSizeSlider');
+    const pixelSizeVal = document.getElementById('pixelSizeVal');
+    pixelSizeSlider.addEventListener('input', (e) => {
+      config.pixelSize = parseInt(e.target.value, 10);
+      pixelSizeVal.textContent = `${config.pixelSize}px`;
+      resize();
+    });
+
+    const speedSlider = document.getElementById('speedSlider');
+    const speedVal = document.getElementById('speedVal');
+    speedSlider.addEventListener('input', (e) => {
+      config.speed = parseFloat(e.target.value);
+      speedVal.textContent = `${config.speed.toFixed(1)}x`;
+    });
+
+    const intensitySlider = document.getElementById('intensitySlider');
+    const intensityVal = document.getElementById('intensityVal');
+    intensitySlider.addEventListener('input', (e) => {
+      config.intensity = parseFloat(e.target.value);
+      intensityVal.textContent = `${Math.round(config.intensity * 100)}%`;
+    });
+
+    document.getElementById('spawnStarBtn').addEventListener('click', () => {
+      spawnShootingStar();
+    });
+
+    document.getElementById('regenerateBtn').addEventListener('click', () => {
+      generateWorld();
+    });
+
+    window.addEventListener('resize', handleWindowResize);
+
+    // Initialize on load
+    window.onload = function () {
+      handleWindowResize();
+      setTimeout(() => spawnShootingStar(), 800);
+      requestAnimationFrame(render);
+    };
+  </script>
+</body>
+</html>

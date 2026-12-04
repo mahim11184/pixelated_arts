@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixelated Pond Water</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #04151f;
+      font-family: 'Inter', sans-serif;
+      touch-action: none;
+    }
+
+    .pixel-font {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Custom retro range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(6, 28, 38, 0.85);
+      height: 6px;
+      border-radius: 2px;
+      border: 1px solid rgba(45, 212, 191, 0.35);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      background: #2dd4bf;
+      border: 2px solid #04151f;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      background: #2dd4bf;
+      border: 2px solid #04151f;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body class="relative select-none">
+
+  <!-- Main Pixel Art Canvas -->
+  <canvas id="pondCanvas"></canvas>
+
+  <!-- Floating HUD Overlay -->
+  <div id="hud" class="fixed inset-0 pointer-events-none flex flex-col justify-between p-4 sm:p-6 z-10 transition-opacity duration-300">
+    <!-- Top Bar -->
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="pointer-events-auto bg-slate-950/75 backdrop-blur-md border border-teal-400/25 rounded-lg px-4 py-3 shadow-2xl">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-block w-2.5 h-2.5 bg-teal-300 animate-pulse shadow-[0_0_8px_#5eead4]"></span>
+          <h1 class="pixel-font text-xs sm:text-sm text-teal-200 tracking-wider">PIXEL KOI POND</h1>
+        </div>
+        <p class="text-[11px] sm:text-xs text-slate-300/80 mt-1.5">Tap or drag across the water to create wakes & feed the fish</p>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button id="btnFeed" title="Drop Fish Food" class="bg-slate-950/75 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-amber-400/30 text-amber-200 text-xs font-medium px-3 py-2.5 rounded-lg transition cursor-pointer shadow-lg flex items-center gap-1.5">
+          <span>●</span>
+          <span class="hidden sm:inline">Feed Fish</span>
+        </button>
+        <button id="btnRain" title="Toggle Gentle Raindrops" class="bg-slate-950/75 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-teal-400/30 text-teal-200 text-xs font-medium px-3 py-2.5 rounded-lg transition cursor-pointer shadow-lg flex items-center gap-1.5">
+          <span>☂</span>
+          <span class="hidden sm:inline">Rain: Off</span>
+        </button>
+        <button id="btnToggleHud" title="Hide Controls" class="bg-slate-950/75 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-slate-600/40 text-slate-300 text-xs font-medium px-3 py-2.5 rounded-lg transition cursor-pointer shadow-lg">
+          Hide UI
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Controls Bar -->
+    <div id="controlsPanel" class="pointer-events-auto self-center w-full max-w-2xl bg-slate-950/80 backdrop-blur-md border border-teal-400/25 rounded-xl p-3.5 sm:p-4 shadow-2xl">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+        <!-- Pixel Size -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1.5">
+            <span class="font-medium text-teal-200">Pixel Size</span>
+            <span id="valPixel" class="font-mono text-amber-300">3px</span>
+          </div>
+          <input id="ctrlPixel" type="range" min="2" max="7" step="1" value="3" class="w-full" />
+        </div>
+
+        <!-- Wave Damping / Fluidity -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1.5">
+            <span class="font-medium text-teal-200">Ripple Flow</span>
+            <span id="valFlow" class="font-mono text-amber-300">96%</span>
+          </div>
+          <input id="ctrlFlow" type="range" min="0.90" max="0.985" step="0.005" value="0.96" class="w-full" />
+        </div>
+
+        <!-- Fish School Count -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1.5">
+            <span class="font-medium text-teal-200">Koi School</span>
+            <span id="valFish" class="font-mono text-amber-300">9</span>
+          </div>
+          <input id="ctrlFish" type="range" min="3" max="18" step="1" value="9" class="w-full" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Show-UI Pill -->
+  <button id="btnShowHud" class="hidden fixed top-4 right-4 z-20 bg-slate-950/80 hover:bg-slate-900 border border-teal-400/30 text-teal-200 text-xs px-3 py-2 rounded-lg shadow-lg cursor-pointer backdrop-blur-md">
+    Show UI
+  </button>
+
+  <script>
+    /**
+     * Interactive Pixelated Liquid Pond & Koi Fish Simulation
+     * Features real-time 2D shallow-water wave heightfield refraction, continuous drag wakes,
+     * animated koi fish with swimming wave kinematics, drifting lily pads, and interactive feeding.
+     */
+    const canvas = document.getElementById('pondCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Low-resolution offscreen buffers
+    const bedBuffer = document.createElement('canvas');   // Static riverbed stones & moss
+    const bedCtx = bedBuffer.getContext('2d', { alpha: false });
+
+    const sceneBuffer = document.createElement('canvas'); // Riverbed + fish + food before water refraction
+    const sceneCtx = sceneBuffer.getContext('2d', { alpha: false });
+
+    const finalBuffer = document.createElement('canvas'); // Refracted water + surface highlights + lily pads
+    const finalCtx = finalBuffer.getContext('2d', { alpha: false });
+
+    const config = {
+      pixelSize: 3,
+      damping: 0.96,
+      fishCount: 9,
+      rain: false
+    };
+
+    let width = 0;
+    let height = 0;
+    let time = 0;
+    let lastTimestamp = 0;
+
+    // 2D Shallow Water Wave Simulation Buffers
+    let waveCurr = new Float32Array(0);
+    let wavePrev = new Float32Array(0);
+
+    // Entities
+    let koiFish = [];
+    let lilyPads = [];
+    let foodPellets = [];
+    let sparkles = [];
+
+    // Pointer tracking for smooth continuous drag wakes
+    let isPointerDown = false;
+    let lastPointerPx = null;
+
+    // Koi color palettes (body, accent spots, fin tint)
+    const koiPalettes = [
+      { body: '#f97316', spot: '#ffffff', dark: '#c2410c', fin: '#fed7aa' }, // Kohaku Orange/White
+      { body: '#ffffff', spot: '#ef4444', dark: '#cbd5e1', fin: '#fee2e2' }, // Tancho White/Red
+      { body: '#facc15', spot: '#f97316', dark: '#ca8a04', fin: '#fef08a' }, // Yamabuki Gold
+      { body: '#ef4444', spot: '#1e293b', dark: '#991b1b', fin: '#fca5a5' }, // Hi Utsuri Red/Black
+      { body: '#f8fafc', spot: '#0f172a', dark: '#94a3b8', fin: '#e2e8f0' }, // Shiro Bekko White/Black
+      { body: '#38bdf8', spot: '#f8fafc', dark: '#0284c7', fin: '#bae6fd' }  // Asagi Sky Blue
+    ];
+
+    /**
+     * Resize low-res buffers and reinitialize wave grids & pond layout
+     */
+    function resize() {
+      const targetW = Math.max(120, Math.floor(window.innerWidth / config.pixelSize));
+      const targetH = Math.max(80, Math.floor(window.innerHeight / config.pixelSize));
+
+      if (targetW !== width || targetH !== height) {
+        width = targetW;
+        height = targetH;
+
+        bedBuffer.width = sceneBuffer.width = finalBuffer.width = width;
+        bedBuffer.height = sceneBuffer.height = finalBuffer.height = height;
+
+        waveCurr = new Float32Array(width * height);
+        wavePrev = new Float32Array(width * height);
+
+        buildRiverbed();
+        initLilyPads();
+        syncFishSchool(config.fishCount);
+      }
+    }
+
+    /**
+     * Renders the textured pixel riverbed with mossy pebbles, sand ripples, and sunken leaves
+     */
+    function buildRiverbed() {
+      const img = bedCtx.createImageData(width, height);
+      const data = img.data;
+
+      // Procedural organic riverbed base
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const idx = (y * width + x) * 4;
+          const n1 = Math.sin(x * 0.045) * Math.cos(y * 0.045);
+          const n2 = Math.sin((x + y) * 0.09) * 0.5;
+          const grain = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1);
+          const shade = (n1 + n2) * 0.5 + grain * 0.18;
+
+          // Deep teal-emerald riverbed palette
+          data[idx]     = Math.max(4, Math.min(32, 8 + shade * 12));
+          data[idx + 1] = Math.max(22, Math.min(68, 36 + shade * 18));
+          data[idx + 2] = Math.max(30, Math.min(82, 46 + shade * 20));
+          data[idx + 3] = 255;
+        }
+      }
+      bedCtx.putImageData(img, 0, 0);
+
+      // Scatter smooth pixel riverbed stones
+      const stoneCount = Math.floor((width * height) / 170);
+      const stoneColors = ['#0f2933', '#133844', '#184652', '#0b222b', '#1e4e59'];
+      for (let i = 0; i < stoneCount; i++) {
+        const sx = Math.floor(Math.random() * width);
+        const sy = Math.floor(Math.random() * height);
+        const rx = 1 + Math.floor(Math.random() * 4);
+        const ry = 1 + Math.floor(Math.random() * 3);
+        bedCtx.fillStyle = stoneColors[Math.floor(Math.random() * stoneColors.length)];
+
+        for (let dy = -ry; dy <= ry; dy++) {
+          for (let dx = -rx; dx <= rx; dx++) {
+            if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1) {
+              bedCtx.fillRect(sx + dx, sy + dy, 1, 1);
+            }
+          }
+        }
+        // Subtle top-left stone highlight
+        bedCtx.fillStyle = 'rgba(94, 234, 212, 0.14)';
+        bedCtx.fillRect(sx - Math.floor(rx * 0.4), sy - Math.floor(ry * 0.4), 1, 1);
+      }
+    }
+
+    /**
+     * Creates floating lily pads with blossoms
+     */
+    function initLilyPads() {
+      lilyPads = [];
+      const padCount = Math.max(4, Math.floor((width * height) / 7500));
+      for (let i = 0; i < padCount; i++) {
+        lilyPads.push({
+          x: 16 + Math.random() * (width - 32),
+          y: 16 + Math.random() * (height - 32),
+          vx: 0,
+          vy: 0,
+          radius: 5 + Math.floor(Math.random() * 5),
+          notchAngle: Math.random() * Math.PI * 2,
+          hasFlower: Math.random() > 0.45,
+          flowerColor: Math.random() > 0.5 ? '#fbcfe8' : '#fef08a',
+          bobPhase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    /**
+     * Adjusts the active koi fish population smoothly
+     */
+    function syncFishSchool(targetCount) {
+      while (koiFish.length < targetCount) {
+        const palette = koiPalettes[koiFish.length % koiPalettes.length];
+        koiFish.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          angle: Math.random() * Math.PI * 2,
+          speed: 14 + Math.random() * 10,
+          baseSpeed: 14 + Math.random() * 10,
+          length: 11 + Math.floor(Math.random() * 5),
+          width: 3 + Math.floor(Math.random() * 2),
+          swimPhase: Math.random() * Math.PI * 2,
+          turnTimer: 1 + Math.random() * 3,
+          targetAngle: Math.random() * Math.PI * 2,
+          palette,
+          spots: [
+            { pos: 0.25 + Math.random() * 0.2, size: 1.4 },
+            { pos: 0.55 + Math.random() * 0.2, size: 1.2 }
+          ]
+        });
+      }
+      if (koiFish.length > targetCount) {
+        koiFish.length = targetCount;
+      }
+    }
+
+    /**
+     * Disturbs the water surface at pixel coordinate (px, py)
+     */
+    function splashWater(px, py, radius = 3, strength = 180) {
+      const cx = Math.round(px);
+      const cy = Math.round(py);
+      const r2 = radius * radius;
+
+      for (let dy = -radius; dy <= radius; dy++) {
+        const y = cy + dy;
+        if (y <= 1 || y >= height - 2) continue;
+        for (let dx = -radius; dx <= radius; dx++) {
+          const x = cx + dx;
+          if (x <= 1 || x >= width - 2) continue;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= r2) {
+            const falloff = 1 - Math.sqrt(d2) / (radius + 0.5);
+            wavePrev[y * width + x] -= strength * falloff;
+          }
+        }
+      }
+
+      // Push nearby floating lily pads and food pellets gently away from splash
+      for (let i = 0; i < lilyPads.length; i++) {
+        const pad = lilyPads[i];
+        const dx = pad.x - px;
+        const dy = pad.y - py;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.1 && dist < radius * 6) {
+          const push = (1 - dist / (radius * 6)) * (strength * 0.04);
+          pad.vx += (dx / dist) * push;
+          pad.vy += (dy / dist) * push;
+        }
+      }
+
+      for (let i = 0; i < foodPellets.length; i++) {
+        const p = foodPellets[i];
+        const dx = p.x - px;
+        const dy = p.y - py;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.1 && dist < radius * 5) {
+          const push = (1 - dist / (radius * 5)) * (strength * 0.05);
+          p.vx += (dx / dist) * push;
+          p.vy += (dy / dist) * push;
+        }
+      }
+    }
+
+    /**
+     * Carves a continuous smooth wake line between two pointer positions when dragging
+     */
+    function dragWaterLine(x0, y0, x1, y1) {
+      const dist = Math.hypot(x1 - x0, y1 - y0);
+      const steps = Math.max(1, Math.ceil(dist));
+      const speedBoost = Math.min(2.2, 0.8 + dist * 0.12);
+
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const x = x0 + (x1 - x0) * t;
+        const y = y0 + (y1 - y0) * t;
+        splashWater(x, y, 2, 115 * speedBoost);
+      }
+
+      // Scatter nearby koi gently if a fast splash passes right over them
+      for (let i = 0; i < koiFish.length; i++) {
+        const f = koiFish[i];
+        const d = Math.hypot(f.x - x1, f.y - y1);
+        if (d < 22 && dist > 2.5) {
+          f.targetAngle = Math.atan2(f.y - y1, f.x - x1) + (Math.random() - 0.5) * 0.5;
+          f.speed = f.baseSpeed * 2.1;
+          f.turnTimer = 1.2;
+        }
+      }
+    }
+
+    /**
+     * Drops golden fish food pellets onto the pond
+     */
+    function dropFood(px, py) {
+      const count = 4 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spread = Math.random() * 7;
+        const fx = Math.max(4, Math.min(width - 5, px + Math.cos(angle) * spread));
+        const fy = Math.max(4, Math.min(height - 5, py + Math.sin(angle) * spread));
+        foodPellets.push({
+          x: fx,
+          y: fy,
+          vx: Math.cos(angle) * 3,
+          vy: Math.sin(angle) * 3,
+          life: 18 + Math.random() * 8
+        });
+        splashWater(fx, fy, 1, 55);
+      }
+    }
+
+    /**
+     * Steps the 2D discrete wave equation across the pond surface
+     */
+    function updateWaves() {
+      const damp = config.damping;
+      for (let y = 1; y < height - 1; y++) {
+        const rowOffset = y * width;
+        for (let x = 1; x < width - 1; x++) {
+          const i = rowOffset + x;
+          const neighbors =
+            wavePrev[i - 1] +
+            wavePrev[i + 1] +
+            wavePrev[i - width] +
+            wavePrev[i + width];
+
+          let val = (neighbors * 0.5) - waveCurr[i];
+          val *= damp;
+          waveCurr[i] = val;
+        }
+      }
+
+      // Swap buffers
+      const temp = wavePrev;
+      wavePrev = waveCurr;
+      waveCurr = temp;
+    }
+
+    /**
+     * Updates koi fish swimming AI, food attraction, and tail-fin ripples
+     */
+    function updateFish(dt) {
+      for (let i = 0; i < koiFish.length; i++) {
+        const f = koiFish[i];
+
+        // Recover smoothly back to cruising speed
+        f.speed += (f.baseSpeed - f.speed) * Math.min(1, dt * 2.5);
+        f.swimPhase += dt * (4.5 + f.speed * 0.25);
+
+        // Check for nearby food pellets
+        let nearestFood = null;
+        let nearestDist = 55;
+        for (let j = 0; j < foodPellets.length; j++) {
+          const p = foodPellets[j];
+          const d = Math.hypot(p.x - f.x, p.y - f.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestFood = p;
+          }
+        }
+
+        if (nearestFood) {
+          f.targetAngle = Math.atan2(nearestFood.y - f.y, nearestFood.x - f.x);
+          f.speed = Math.max(f.speed, f.baseSpeed * 1.45);
+          if (nearestDist < 3.5) {
+            // Nibble food & create tiny surface ripple
+            splashWater(nearestFood.x, nearestFood.y, 1, 65);
+            foodPellets.splice(foodPellets.indexOf(nearestFood), 1);
+          }
+        } else {
+          // Organic wandering steering
+          f.turnTimer -= dt;
+          if (f.turnTimer <= 0) {
+            f.targetAngle = f.angle + (Math.random() - 0.5) * 1.8;
+            f.turnTimer = 1.2 + Math.random() * 2.8;
+          }
+        }
+
+        // Smoothly steer away from pond edges
+        const margin = 14;
+        if (f.x < margin) f.targetAngle = 0;
+        else if (f.x > width - margin) f.targetAngle = Math.PI;
+        if (f.y < margin) f.targetAngle = Math.PI * 0.5;
+        else if (f.y > height - margin) f.targetAngle = -Math.PI * 0.5;
+
+        // Shortest-arc angular turn
+        let diff = f.targetAngle - f.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        f.angle += diff * Math.min(1, dt * 3.2);
+
+        // Move forward
+        f.x += Math.cos(f.angle) * f.speed * dt;
+        f.y += Math.sin(f.angle) * f.speed * dt;
+
+        // Subtle tail ripple when swimming fast
+        if (f.speed > f.baseSpeed * 1.35 && Math.random() < dt * 8) {
+          const tailX = f.x - Math.cos(f.angle) * (f.length * 0.6);
+          const tailY = f.y - Math.sin(f.angle) * (f.length * 0.6);
+          splashWater(tailX, tailY, 1, 24);
+        }
+      }
+    }
+
+    /**
+     * Draws an articulated pixelated koi fish with undulating spine & pectoral fins
+     */
+    function drawKoi(ctx, f) {
+      const cos = Math.cos(f.angle);
+      const sin = Math.sin(f.angle);
+      const perpX = -sin;
+      const perpY = cos;
+
+      // Soft dark shadow on the riverbed beneath the fish
+      ctx.fillStyle = 'rgba(2, 12, 18, 0.42)';
+      for (let s = 0; s < f.length; s++) {
+        const t = s / f.length;
+        const wiggle = Math.sin(f.swimPhase - t * 4.2) * (0.4 + t * 1.6);
+        const sx = Math.round(f.x - cos * s + perpX * wiggle + 2);
+        const sy = Math.round(f.y - sin * s + perpY * wiggle + 3);
+        ctx.fillRect(sx, sy, 1, 1);
+      }
+
+      // Pectoral side fins
+      const finWave = Math.sin(f.swimPhase * 0.8) * 0.6;
+      const finBaseX = f.x - cos * (f.length * 0.32);
+      const finBaseY = f.y - sin * (f.length * 0.32);
+      ctx.fillStyle = f.palette.fin;
+      for (let side of [-1, 1]) {
+        const fx = Math.round(finBaseX + perpX * side * (f.width * 0.7 + 1) - cos * finWave);
+        const fy = Math.round(finBaseY + perpY * side * (f.width * 0.7 + 1) - sin * finWave);
+        ctx.fillRect(fx, fy, 1, 1);
+      }
+
+      // Articulated spine segments from snout (s=0) to tail (s=length)
+      for (let s = 0; s < f.length; s++) {
+        const t = s / f.length;
+        const wiggle = Math.sin(f.swimPhase - t * 4.5) * (0.3 + t * 1.9);
+        const cx = f.x - cos * s + perpX * wiggle;
+        const cy = f.y - sin * s + perpY * wiggle;
+
+        // Body thickness profile (tapers at snout and narrows into tail fin)
+        let halfThick;
+        if (t < 0.25) {
+          halfThick = (t / 0.25) * (f.width * 0.5);
+        } else if (t < 0.75) {
+          halfThick = (1 - (t - 0.25) / 0.5) * (f.width * 0.5);
+        } else {
+          // Tail fin flare
+          halfThick = ((t - 0.75) / 0.25) * (f.width * 0.48);
+        }
+
+        const steps = Math.max(0, Math.round(halfThick));
+        for (let w = -steps; w <= steps; w++) {
+          const px = Math.round(cx + perpX * w);
+          const py = Math.round(cy + perpY * w);
+
+          if (t >= 0.75) {
+            ctx.fillStyle = f.palette.fin;
+          } else {
+            // Check koi pattern spots
+            let isSpot = false;
+            for (let sp of f.spots) {
+              if (Math.abs(t - sp.pos) < 0.11 && Math.abs(w) <= sp.size) {
+                isSpot = true;
+                break;
+              }
+            }
+            ctx.fillStyle = isSpot ? f.palette.spot : (w === steps ? f.palette.dark : f.palette.body);
+          }
+          ctx.fillRect(px, py, 1, 1);
+        }
+      }
+
+      // Tiny dark eyes near snout
+      const eyeX = f.x - cos * 1.5;
+      const eyeY = f.y - sin * 1.5;
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(Math.round(eyeX + perpX), Math.round(eyeY + perpY), 1, 1);
+      ctx.fillRect(Math.round(eyeX - perpX), Math.round(eyeY - perpY), 1, 1);
+    }
+
+    /**
+     * Draws a floating pixelated lily pad on the water surface
+     */
+    function drawLilyPad(ctx, pad, t) {
+      const bobX = Math.round(pad.x + Math.sin(t * 1.5 + pad.bobPhase) * 0.5);
+      const bobY = Math.round(pad.y + Math.cos(t * 1.3 + pad.bobPhase) * 0.5);
+      const r = pad.radius;
+
+      // Soft shadow beneath lily pad
+      ctx.fillStyle = 'rgba(2, 14, 20, 0.38)';
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy <= r * r) {
+            ctx.fillRect(bobX + dx + 1, bobY + dy + 2, 1, 1);
+          }
+        }
+      }
+
+      // Green lily pad disc with V-notch
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= r * r) {
+            const ang = Math.atan2(dy, dx);
+            let diff = ang - pad.notchAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) < 0.35 && d2 > 1) continue;
+
+            const dist = Math.sqrt(d2);
+            if (dist > r - 1.1) {
+              ctx.fillStyle = '#15803d';
+            } else if ((dx + dy) % 3 === 0) {
+              ctx.fillStyle = '#22c55e';
+            } else {
+              ctx.fillStyle = '#16a34a';
+            }
+            ctx.fillRect(bobX + dx, bobY + dy, 1, 1);
+          }
+        }
+      }
+
+      // Optional blooming lotus flower
+      if (pad.hasFlower) {
+        ctx.fillStyle = pad.flowerColor;
+        ctx.fillRect(bobX - 1, bobY, 3, 1);
+        ctx.fillRect(bobX, bobY - 1, 1, 3);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(bobX, bobY, 1, 1);
+      }
+    }
+
+    /**
+     * Main animation loop
+     */
+    function render(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+      time += dt;
+
+      // Occasional gentle raindrops if enabled
+      if (config.rain && Math.random() < dt * 14) {
+        splashWater(
+          4 + Math.random() * (width - 8),
+          4 + Math.random() * (height - 8),
+          1,
+          95
+        );
+      }
+
+      // Step water wave physics & koi fish movement
+      updateWaves();
+      updateFish(dt);
+
+      // Update floating food pellets
+      for (let i = foodPellets.length - 1; i >= 0; i--) {
+        const p = foodPellets[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.94;
+        p.vy *= 0.94;
+        p.life -= dt;
+        if (p.life <= 0) {
+          foodPellets.splice(i, 1);
+        }
+      }
+
+      // Update lily pad gentle drift
+      for (let i = 0; i < lilyPads.length; i++) {
+        const pad = lilyPads[i];
+        pad.x += pad.vx * dt;
+        pad.y += pad.vy * dt;
+        pad.vx *= 0.92;
+        pad.vy *= 0.92;
+        pad.x = Math.max(pad.radius + 2, Math.min(width - pad.radius - 2, pad.x));
+        pad.y = Math.max(pad.radius + 2, Math.min(height - pad.radius - 2, pad.y));
+      }
+
+      // 1. Composite Underwater Scene (Riverbed + Fish) into sceneBuffer
+      sceneCtx.drawImage(bedBuffer, 0, 0);
+      for (let i = 0; i < koiFish.length; i++) {
+        drawKoi(sceneCtx, koiFish[i]);
+      }
+
+      // 2. Apply Real-Time Wave Refraction & Specular Caustics onto finalBuffer
+      const srcImg = sceneCtx.getImageData(0, 0, width, height);
+      const dstImg = finalCtx.createImageData(width, height);
+      const sData = srcImg.data;
+      const dData = dstImg.data;
+
+      for (let y = 0; y < height; y++) {
+        const rowOffset = y * width;
+        for (let x = 0; x < width; x++) {
+          const i = rowOffset + x;
+
+          // Compute surface normal gradient from wave heightfield
+          const left = x > 0 ? wavePrev[i - 1] : wavePrev[i];
+          const right = x < width - 1 ? wavePrev[i + 1] : wavePrev[i];
+          const up = y > 0 ? wavePrev[i - width] : wavePrev[i];
+          const down = y < height - 1 ? wavePrev[i + width] : wavePrev[i];
+
+          const dx = (left - right) * 0.08;
+          const dy = (up - down) * 0.08;
+
+          // Refract underwater sample coordinates
+          const sx = Math.max(0, Math.min(width - 1, Math.round(x + dx)));
+          const sy = Math.max(0, Math.min(height - 1, Math.round(y + dy)));
+          const sIdx = (sy * width + sx) * 4;
+          const dIdx = i * 4;
+
+          // Subtle ambient sunlit water caustic shimmer
+          const caustic = Math.sin(x * 0.09 + time * 1.4 + Math.cos(y * 0.09 - time * 1.1)) * 6;
+          // Crisp specular highlight on wave crests
+          const specular = Math.max(0, (dx + dy) * 14);
+
+          dData[dIdx]     = Math.max(0, Math.min(255, sData[sIdx] + caustic * 0.4 + specular * 0.85));
+          dData[dIdx + 1] = Math.max(0, Math.min(255, sData[sIdx + 1] + caustic * 0.8 + specular * 0.95));
+          dData[dIdx + 2] = Math.max(0, Math.min(255, sData[sIdx + 2] + caustic + specular));
+          dData[dIdx + 3] = 255;
+        }
+      }
+      finalCtx.putImageData(dstImg, 0, 0);
+
+      // 3. Render Surface Food Pellets & Floating Lily Pads on top of water
+      for (let i = 0; i < foodPellets.length; i++) {
+        const p = foodPellets[i];
+        finalCtx.fillStyle = '#fbbf24';
+        finalCtx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+      }
+
+      for (let i = 0; i < lilyPads.length; i++) {
+        drawLilyPad(finalCtx, lilyPads[i], time);
+      }
+
+      // 4. Blit low-res pixel buffer onto full-screen canvas with nearest-neighbor scaling
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(finalBuffer, 0, 0, canvas.width, canvas.height);
+
+      requestAnimationFrame(render);
+    }
+
+    /**
+     * Sync full-viewport canvas size
+     */
+    function handleWindowResize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      resize();
+    }
+
+    // Pointer & Touch Drag Interactions
+    canvas.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      if (canvas.setPointerCapture) {
+        canvas.setPointerCapture(e.pointerId);
+      }
+      const px = e.clientX / config.pixelSize;
+      const py = e.clientY / config.pixelSize;
+      lastPointerPx = { x: px, y: py };
+      splashWater(px, py, 3, 210);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const px = e.clientX / config.pixelSize;
+      const py = e.clientY / config.pixelSize;
+
+      if (isPointerDown) {
+        if (lastPointerPx) {
+          dragWaterLine(lastPointerPx.x, lastPointerPx.y, px, py);
+        } else {
+          splashWater(px, py, 2, 130);
+        }
+        lastPointerPx = { x: px, y: py };
+      } else {
+        // Gentle surface ripple when hovering cursor across water
+        if (lastPointerPx && Math.hypot(px - lastPointerPx.x, py - lastPointerPx.y) > 0.5) {
+          splashWater(px, py, 1, 45);
+        }
+        lastPointerPx = { x: px, y: py };
+      }
+    });
+
+    function endPointerDrag(e) {
+      isPointerDown = false;
+      lastPointerPx = null;
+      if (e && canvas.releasePointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    }
+
+    canvas.addEventListener('pointerup', endPointerDrag);
+    canvas.addEventListener('pointercancel', endPointerDrag);
+
+    canvas.addEventListener('dblclick', (e) => {
+      dropFood(e.clientX / config.pixelSize, e.clientY / config.pixelSize);
+    });
+
+    // HUD Controls
+    const ctrlPixel = document.getElementById('ctrlPixel');
+    const ctrlFlow = document.getElementById('ctrlFlow');
+    const ctrlFish = document.getElementById('ctrlFish');
+    const valPixel = document.getElementById('valPixel');
+    const valFlow = document.getElementById('valFlow');
+    const valFish = document.getElementById('valFish');
+
+    ctrlPixel.addEventListener('input', (e) => {
+      config.pixelSize = parseInt(e.target.value, 10);
+      valPixel.textContent = `${config.pixelSize}px`;
+      resize();
+    });
+
+    ctrlFlow.addEventListener('input', (e) => {
+      config.damping = parseFloat(e.target.value);
+      valFlow.textContent = `${Math.round(config.damping * 100)}%`;
+    });
+
+    ctrlFish.addEventListener('input', (e) => {
+      config.fishCount = parseInt(e.target.value, 10);
+      valFish.textContent = `${config.fishCount}`;
+      syncFishSchool(config.fishCount);
+    });
+
+    document.getElementById('btnFeed').addEventListener('click', () => {
+      dropFood(width * (0.25 + Math.random() * 0.5), height * (0.25 + Math.random() * 0.5));
+    });
+
+    const btnRain = document.getElementById('btnRain');
+    btnRain.addEventListener('click', () => {
+      config.rain = !config.rain;
+      btnRain.querySelector('span:last-child').textContent = `Rain: ${config.rain ? 'On' : 'Off'}`;
+    });
+
+    const hud = document.getElementById('hud');
+    const btnShowHud = document.getElementById('btnShowHud');
+    document.getElementById('btnToggleHud').addEventListener('click', () => {
+      hud.classList.add('hidden');
+      btnShowHud.classList.remove('hidden');
+    });
+
+    btnShowHud.addEventListener('click', () => {
+      hud.classList.remove('hidden');
+      btnShowHud.classList.add('hidden');
+    });
+
+    // Start simulation on window load
+    window.addEventListener('resize', handleWindowResize);
+    window.onload = function () {
+      handleWindowResize();
+      splashWater(width * 0.5, height * 0.5, 4, 220);
+      requestAnimationFrame(render);
+    };
+  </script>
+</body>
+</html>
